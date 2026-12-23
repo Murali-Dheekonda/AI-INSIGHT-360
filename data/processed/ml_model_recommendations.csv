@@ -1,0 +1,5 @@
+rank_order,model_id,provider,total_traces,task_success_rate,avg_latency_ms,avg_cost_gbp,avg_groundedness,utility_score,eligible
+1,gpt-4o,OpenAI,714,0.9328,2035.62,0.007575,0.8933,0.6384,True
+2,gemini-flash,Google,611,0.9149,2038.85,0.000382,0.8925,0.4587,True
+3,gpt-4o-mini,OpenAI,1047,0.9207,2068.91,0.000465,0.8906,0.4244,True
+4,claude-sonnet,Anthropic,628,0.9188,1988.76,0.010396,0.8877,0.25,True
