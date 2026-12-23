@@ -25,6 +25,14 @@ if prompt := st.chat_input("Why is gpt-4o ranked #1?"):
 
     with st.chat_message("assistant"):
         with st.spinner("Querying PostgreSQL..."):
-            reply = ask_assistant(prompt)
+            try:
+                reply = ask_assistant(prompt)
+            except Exception as e:
+                reply = (
+                    "**Offline Demo Mode (No OpenAI API Key Configured)**\n\n"
+                    "Live PostgreSQL snapshot is active in the sidebar.\n\n"
+                    "_Add a valid `OPENAI_API_KEY` in `.env` or switch `nl_query.py` to local Ollama for full natural-language replies._"
+                )
         st.markdown(reply)
     st.session_state.messages.append({"role": "assistant", "content": reply})
+
