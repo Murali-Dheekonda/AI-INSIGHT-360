@@ -7,3 +7,22 @@
 ## Screenshots
 - **Analytics Assistant:** ![Analytics Assistant](docs/screenshots/assistant.png)
 - **GitHub Actions CI:** ![GitHub Actions CI](docs/screenshots/ci_green.png)
+
+## Dashboards & Visuals
+### Enterprise AI Command Centre
+![Enterprise AI Command Centre](docs/screenshots/enterprise_ai_command_centre.png)
+
+### Hallucination & Quality
+![Hallucination & Quality](docs/screenshots/hallucination_quality.png)
+
+### KPI - Cost Efficiency
+![KPI - Cost Efficiency](docs/screenshots/kpi_cost_efficiency.png)
+
+### Model Matrix
+![Model Matrix](docs/screenshots/model_matrix.png)
+
+### Daily Cost Anomalies
+![Daily Cost Anomalies](docs/screenshots/daily_cost_anomalies.png)
+
+### Business Impact & Decision Insight
+![Business Impact & Decision Insight](docs/screenshots/business_impact_decision_insight.png)
