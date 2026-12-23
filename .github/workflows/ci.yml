@@ -1,0 +1,29 @@
+﻿name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install minimal check dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install python-dotenv scikit-learn openai psycopg[binary]
+
+      - name: Syntax and import checks
+        run: |
+          python -m compileall -q src dags
+          python -c "import dags.ai_insight_360_pipeline as d; assert d.DEFAULT_ARGS['retries'] == 1"
+          python src/streaming/trace_producer.py --count 1
+          python -c "from src.agents.rag_agent import retrieve_context; assert len(retrieve_context('rank models')) >= 1"
