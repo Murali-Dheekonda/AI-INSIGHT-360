@@ -1,4 +1,4 @@
-﻿
+
 # AI-INSIGHT-360
 
 An AI agent monitoring and analytics platform built to explore how
@@ -8,6 +8,14 @@ usage and operating costs.
 The project combines data engineering, machine learning, API
 development, workflow orchestration and business intelligence
 in a single local analytics environment.
+
+## Project Demonstration
+
+Watch the 4K walkthrough of AI-INSIGHT-360.
+
+[Download 4K demonstration video](https://github.com/Murali-Dheekonda/AI-INSIGHT-360/releases/download/v2.0.0/AI-INSIGHT-360_Demo_4K.mp4)
+
+[View V2.0 release and project assets](https://github.com/Murali-Dheekonda/AI-INSIGHT-360/releases/tag/v2.0.0)
 
 ## Why I Built This Project
 
