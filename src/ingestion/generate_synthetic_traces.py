@@ -1,13 +1,8 @@
-﻿import os
 import random
 import uuid
 from datetime import datetime, timedelta, timezone
-import psycopg
 
-DSN = os.getenv(
-    "DATABASE_URL",
-    "postgresql://admin:password123@localhost:5432/ai_insight_360",
-)
+from src.db_config import connect_db
 
 AGENTS = [
     ("ag-support", "Customer Support Copilot", "Customer Support", "CX Platform", 2200),
@@ -29,7 +24,7 @@ def main(num_traces: int = 3000, days: int = 30, seed: int = 42) -> None:
     now = datetime.now(timezone.utc)
     start_window = now - timedelta(days=days)
 
-    with psycopg.connect(DSN) as conn:
+    with connect_db() as conn:
         with conn.cursor() as cur:
             cur.executemany(
                 """

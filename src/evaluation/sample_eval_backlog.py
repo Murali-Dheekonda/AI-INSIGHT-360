@@ -1,20 +1,15 @@
-﻿import os
 import random
 import uuid
 from datetime import datetime, timezone
-import psycopg
 
-DSN = os.getenv(
-    "DATABASE_URL",
-    "postgresql://admin:password123@localhost:5432/ai_insight_360",
-)
+from src.db_config import connect_db
 
 
 def main(success_sample_limit: int = 50, seed: int = 42) -> None:
     rng = random.Random(seed)
     now = datetime.now(timezone.utc)
 
-    with psycopg.connect(DSN) as conn:
+    with connect_db() as conn:
         with conn.cursor() as cur:
             cur.execute(
                 """

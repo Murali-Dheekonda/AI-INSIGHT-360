@@ -1,12 +1,9 @@
-﻿import os
+import os
 import pandas as pd
 import psycopg
 from sklearn.ensemble import IsolationForest
 
-DSN = os.getenv(
-    "DATABASE_URL",
-    "postgresql://admin:password123@localhost:5432/ai_insight_360",
-)
+from src.db_config import connect_db
 
 
 def main() -> None:
@@ -22,8 +19,13 @@ def main() -> None:
         GROUP BY 1, 2
         ORDER BY 1, 2
     """
-    with psycopg.connect(DSN) as conn:
-        df = pd.read_sql(query, conn)
+    with connect_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(query)
+            df = pd.DataFrame(
+                cur.fetchall(),
+                columns=[col.name for col in cur.description],
+            )
 
     if len(df) < 10:
         print("Not enough daily rows for anomaly detection.")
@@ -37,7 +39,7 @@ def main() -> None:
     df["is_anomaly"] = preds == -1
     df["anomaly_score"] = scores.round(4)
 
-    with psycopg.connect(DSN) as conn:
+    with connect_db() as conn:
         with conn.cursor() as cur:
             cur.execute(
                 """
