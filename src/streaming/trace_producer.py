@@ -1,58 +1,99 @@
-﻿import argparse
+﻿
+import argparse
 import json
+import random
 import uuid
 from datetime import datetime, timezone
 
 
-def build_sample_trace(model_id: str = "gpt-4o-mini", provider: str = "OpenAI") -> dict:
+def build_sample_trace():
+    status = random.choices(
+        ["SUCCESS", "ERROR", "TIMEOUT"],
+        weights=[92, 5, 3],
+    )[0]
+
     return {
         "trace_id": str(uuid.uuid4()),
         "timestamp": datetime.now(timezone.utc).isoformat(),
-        "model_id": model_id,
-        "provider": provider,
-        "latency_ms": 420.5,
-        "cost_gbp": 0.0012,
-        "status": "success",
+        "agent_id": random.choice([
+            "ag-support",
+            "ag-rag-docs",
+            "ag-finance",
+            "ag-reports",
+        ]),
+        "model_id": random.choice([
+            "gpt-4o-mini",
+            "gpt-4o",
+            "claude-sonnet",
+            "gemini-flash",
+        ]),
+        "session_id": f"kafka-{uuid.uuid4().hex[:12]}",
+        "span_type": "LLM",
+        "input_tokens": random.randint(100, 2500),
+        "output_tokens": random.randint(50, 1000),
+        "latency_ms": random.randint(300, 5000),
+        "status": status,
+        "task_completed": status == "SUCCESS",
+        "error_code": None if status == "SUCCESS" else status,
     }
 
 
-def publish_traces(topic: str, count: int, bootstrap_servers: str, dry_run: bool = True) -> None:
+def publish_traces(topic, count, bootstrap_servers, dry_run=True):
     payloads = [build_sample_trace() for _ in range(count)]
 
     if dry_run:
-        for item in payloads:
-            print(f"[DRY-RUN -> {topic}] {json.dumps(item)}")
+        for payload in payloads:
+            print(json.dumps(payload))
         return
 
-    try:
-        from kafka import KafkaProducer  # Optional dependency when running a live broker
-    except ImportError as exc:
-        raise RuntimeError(
-            "kafka-python is not installed. Run with --dry-run or install kafka-python."
-        ) from exc
+    from kafka import KafkaProducer
 
     producer = KafkaProducer(
         bootstrap_servers=bootstrap_servers,
-        value_serializer=lambda v: json.dumps(v).encode("utf-8"),
+        acks="all",
+        retries=3,
     )
-    for item in payloads:
-        producer.send(topic, value=item)
-    producer.flush()
-    producer.close()
-    print(f"Published {count} traces to {topic} ({bootstrap_servers}).")
+
+    try:
+        for payload in payloads:
+            metadata = producer.send(
+                topic,
+                key=payload["trace_id"].encode("utf-8"),
+                value=json.dumps(payload).encode("utf-8"),
+            ).get(timeout=30)
+
+            print(
+                f"[PUBLISHED] {payload['trace_id']} "
+                f"partition={metadata.partition} "
+                f"offset={metadata.offset}"
+            )
+
+        producer.flush()
+
+    finally:
+        producer.close()
+
+    print(f"Successfully published {count} events.")
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="AI Insight 360 trace producer stub")
-    parser.add_argument("--topic", default="ai.traces.v1")
-    parser.add_argument("--count", type=int, default=3)
-    parser.add_argument("--bootstrap-servers", default="localhost:9092")
-    parser.add_argument("--live", action="store_true", help="Send to a real Kafka broker")
+    parser = argparse.ArgumentParser(
+        description="AI Insight 360 telemetry producer"
+    )
+
+    parser.add_argument("--topic", default="ai.traces.v2")
+    parser.add_argument("--count", type=int, default=10)
+    parser.add_argument(
+        "--bootstrap-servers",
+        default="127.0.0.1:9092",
+    )
+    parser.add_argument("--live", action="store_true")
+
     args = parser.parse_args()
 
     publish_traces(
-        topic=args.topic,
-        count=args.count,
-        bootstrap_servers=args.bootstrap_servers,
+        args.topic,
+        args.count,
+        args.bootstrap_servers,
         dry_run=not args.live,
     )

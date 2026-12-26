@@ -1,60 +1,136 @@
-﻿import argparse
+﻿
+import argparse
 import json
-import uuid
-from datetime import datetime, timezone
+import time
+
+import requests
+from kafka import KafkaConsumer
 
 
-def validate_trace(payload: dict) -> dict:
-    required = ("trace_id", "timestamp", "model_id", "provider", "latency_ms", "cost_gbp", "status")
-    missing = [k for k in required if k not in payload]
+def validate_trace(payload):
+    required = {
+        "trace_id",
+        "timestamp",
+        "agent_id",
+        "model_id",
+        "latency_ms",
+        "status",
+    }
+
+    missing = required - payload.keys()
+
     if missing:
-        raise ValueError(f"Missing trace fields: {missing}")
+        raise ValueError(f"Missing fields: {missing}")
+
     return payload
 
 
-def consume_traces(topic: str, count: int, bootstrap_servers: str, dry_run: bool = True) -> None:
-    if dry_run:
-        sample = {
-            "trace_id": str(uuid.uuid4()),
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-            "model_id": "gpt-4o-mini",
-            "provider": "OpenAI",
-            "latency_ms": 420.5,
-            "cost_gbp": 0.0012,
-            "status": "success",
-        }
-        for i in range(count):
-            validated = validate_trace(dict(sample, trace_id=str(uuid.uuid4())))
-            print(f"[DRY-RUN <- {topic} #{i + 1}] {json.dumps(validated)}")
-        return
+def send_to_api(payload, api_url):
+    for attempt in range(1, 4):
+        try:
+            response = requests.post(
+                api_url,
+                json=payload,
+                timeout=15,
+            )
 
-    try:
-        from kafka import KafkaConsumer
-    except ImportError as exc:
-        raise RuntimeError("kafka-python is not installed. Run with --dry-run.") from exc
+            response.raise_for_status()
+            return response.json()
 
+        except requests.RequestException as exc:
+            print(f"[RETRY {attempt}/3] {exc}")
+
+            if attempt == 3:
+                raise
+
+            time.sleep(attempt * 2)
+
+
+def consume_traces(topic, count, bootstrap_servers, api_url):
     consumer = KafkaConsumer(
         topic,
         bootstrap_servers=bootstrap_servers,
-        value_deserializer=lambda m: json.loads(m.decode("utf-8")),
+        group_id="ai360-ingestion-v2",
         auto_offset_reset="earliest",
-        enable_auto_commit=True,
+        enable_auto_commit=False,
+        max_poll_records=1,
+        consumer_timeout_ms=30000,
     )
-    seen = 0
-    for msg in consumer:
-        validated = validate_trace(msg.value)
-        print(f"[{topic}] {json.dumps(validated)}")
-        seen += 1
-        if seen >= count:
-            break
-    consumer.close()
+
+    inserted = 0
+    duplicates = 0
+    processed = 0
+
+    try:
+        for message in consumer:
+            payload = validate_trace(
+                json.loads(message.value.decode("utf-8"))
+            )
+
+            result = send_to_api(payload, api_url)
+
+            status = result.get("status")
+
+            if status == "inserted":
+                inserted += 1
+
+            elif status == "duplicate_ignored":
+                duplicates += 1
+
+            else:
+                raise RuntimeError(
+                    f"Unexpected API response: {result}"
+                )
+
+            consumer.commit()
+            processed += 1
+
+            print(
+                f"[{status.upper()}] "
+                f"Trace: {payload['trace_id']} "
+                f"Offset: {message.offset}"
+            )
+
+            if processed >= count:
+                break
+
+    finally:
+        consumer.close()
+
+    print("\n--- INGESTION SUMMARY ---")
+    print(f"Processed: {processed}")
+    print(f"Inserted: {inserted}")
+    print(f"Duplicates ignored: {duplicates}")
+
+    if processed < count:
+        print("Warning: fewer events received than requested.")
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="AI Insight 360 trace consumer stub")
-    parser.add_argument("--topic", default="ai.traces.v1")
-    parser.add_argument("--count", type=int, default=2)
-    parser.add_argument("--bootstrap-servers", default="localhost:9092")
+    parser = argparse.ArgumentParser(
+        description="AI Insight 360 ingestion consumer"
+    )
+
+    parser.add_argument("--topic", default="ai.traces.v2")
+    parser.add_argument("--count", type=int, default=10)
+    parser.add_argument(
+        "--bootstrap-servers",
+        default="127.0.0.1:9092",
+    )
+    parser.add_argument(
+        "--api-url",
+        default="http://127.0.0.1:8000/v1/traces",
+    )
     parser.add_argument("--live", action="store_true")
+
     args = parser.parse_args()
-    consume_traces(args.topic, args.count, args.bootstrap_servers, dry_run=not args.live)
+
+    if args.live:
+        consume_traces(
+            args.topic,
+            args.count,
+            args.bootstrap_servers,
+            args.api_url,
+        )
+    else:
+        print("Use --live to start Kafka ingestion.")

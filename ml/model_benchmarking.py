@@ -1,11 +1,8 @@
-﻿import os
+import os
 import pandas as pd
 import psycopg
 
-DSN = os.getenv(
-    "DATABASE_URL",
-    "postgresql://admin:password123@localhost:5432/ai_insight_360",
-)
+from src.db_config import connect_db
 
 
 def _norm_high(s: pd.Series) -> pd.Series:
@@ -32,8 +29,26 @@ def main(w_quality: float = 0.45, w_latency: float = 0.25, w_cost: float = 0.30)
         WHERE model_id IS NOT NULL
         GROUP BY model_id, provider
     """
-    with psycopg.connect(DSN) as conn:
-        df = pd.read_sql(query, conn)
+    with connect_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(query)
+            df = pd.DataFrame(
+                cur.fetchall(),
+                columns=[col.name for col in cur.description],
+            )
+
+    # Convert PostgreSQL Decimal values to numeric floats.
+    numeric_columns = [
+        "task_success_rate",
+        "avg_latency_ms",
+        "avg_cost_gbp",
+        "avg_groundedness",
+    ]
+
+    for column in numeric_columns:
+        df[column] = pd.to_numeric(
+            df[column], errors="raise"
+        ).astype(float)
 
     if df.empty:
         print("No model metrics available.")
@@ -53,7 +68,7 @@ def main(w_quality: float = 0.45, w_latency: float = 0.25, w_cost: float = 0.30)
     df = df.sort_values(["eligible", "utility_score"], ascending=[False, False]).reset_index(drop=True)
     df["rank_order"] = df.index + 1
 
-    with psycopg.connect(DSN) as conn:
+    with connect_db() as conn:
         with conn.cursor() as cur:
             cur.execute(
                 """

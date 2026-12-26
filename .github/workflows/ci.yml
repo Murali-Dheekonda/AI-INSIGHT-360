@@ -1,29 +1,104 @@
-﻿name: CI
+﻿
+name: AI-INSIGHT-360 Continuous Integration
 
 on:
   push:
-    branches: [ main ]
+    branches:
+      - main
+      - "feature/**"
   pull_request:
-    branches: [ main ]
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
-  check:
+  automated-tests:
+    name: Python 3.12 - Automated Tests
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
+    timeout-minutes: 20
 
-      - uses: actions/setup-python@v5
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: ci_user
+          POSTGRES_PASSWORD: ci_test_password
+          POSTGRES_DB: ai_insight_360_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci_user -d ai_insight_360_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT: "5432"
+      DB_NAME: ai_insight_360_test
+      DB_USER: ci_user
+      DB_PASSWORD: ci_test_password
+      RUN_DB_TESTS: "1"
+      PYTHONUNBUFFERED: "1"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-ci.txt
 
-      - name: Install minimal check dependencies
+      - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install python-dotenv scikit-learn openai psycopg[binary]
+          python -m pip install -r requirements-ci.txt
+          python -m pip check
 
-      - name: Syntax and import checks
+      - name: Initialise isolated PostgreSQL database
         run: |
-          python -m compileall -q src dags
-          python -c "import dags.ai_insight_360_pipeline as d; assert d.DEFAULT_ARGS['retries'] == 1"
-          python src/streaming/trace_producer.py --count 1
-          python -c "from src.agents.rag_agent import retrieve_context; assert len(retrieve_context('rank models')) >= 1"
+          python - <<'PY'
+          from pathlib import Path
+          from src.db_config import connect_db
+
+          with connect_db() as conn:
+              for filename in [
+                  "sql/schema.sql",
+                  "sql/ci_seed.sql",
+              ]:
+                  conn.execute(
+                      Path(filename).read_text(
+                          encoding="utf-8-sig"
+                      )
+                  )
+
+              print("CI database initialised successfully.")
+          PY
+
+      - name: Python syntax validation
+        run: |
+          python -m compileall -q app.py src ml pages tests
+
+      - name: Application import checks
+        run: |
+          python -c "from src.ingestion.api import app; print('API version:', app.version)"
+          python -c "from src.orchestration.pipeline import enterprise_pipeline; print(enterprise_pipeline.name)"
+
+      - name: Execute automated test suite
+        run: |
+          python -m pytest tests -v --junitxml=test-results.xml
+
+      - name: Publish test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: automated-test-results
+          path: test-results.xml
+          if-no-files-found: warn
+          retention-days: 30
