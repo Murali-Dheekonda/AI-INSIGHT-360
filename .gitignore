@@ -5,3 +5,6 @@ __pycache__/
 .DS_Store
 
 .venv312/
+
+# Private/generated trust verification snapshots
+data/audit/

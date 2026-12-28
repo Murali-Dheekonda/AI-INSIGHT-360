@@ -358,6 +358,25 @@ Local interfaces:
 - Production authentication, distributed deployment and
   comprehensive observability are outside the current scope.
 
+## V2.1 — Trust Verification
+
+A community-feedback-driven extension for independent anomaly decisions,
+trace evidence coverage and reproducibility. The local audit compares
+Isolation Forest with Local Outlier Factor, verifies source trace IDs and
+feature aggregates, and replays decisions from a frozen telemetry snapshot.
+It adds the **Trust Verification** Streamlit page without changing the
+existing telemetry or ML tables.
+
+```powershell
+python -m src.evaluation.trust_audit run --source csv
+python -m src.evaluation.trust_audit replay
+python -m unittest discover -s tests -p "test_trust_audit.py" -v
+```
+
+See [Trust Verification documentation](docs/trust_verification.md) for
+definitions, PostgreSQL mode, the offline demo and limitations. This is
+operational anomaly-decision replay, not LLM-response replay.
+
 ## Future Improvements
 
 - Integration with real AI application telemetry
